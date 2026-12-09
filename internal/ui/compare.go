@@ -132,6 +132,11 @@ func (m *model) focusComparePane(pane int) {
 // closeCompare drops the pinned pane and hands key input back to the active
 // table, which focusComparePane may have blurred.
 func (m *model) closeCompare(status string) {
+	if m.mode == detailMode && m.detailOnPinned() {
+		// The row DETAIL shows goes with the pane; falling through to the
+		// active result would show a different row under the same cursor.
+		m.mode = normalMode
+	}
 	m.pinned = nil
 	m.comparePane = 0
 	m.table.Focus()

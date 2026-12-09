@@ -858,6 +858,9 @@ func (m *model) resetResultOverlays() {
 	if m.mode == statsMode {
 		m.mode = normalMode
 	}
+	if m.mode == detailMode && m.detailOnPinned() {
+		return // DETAIL shows the pinned snapshot, which a new result leaves alone
+	}
 	if m.mode == detailMode && len(m.lastResult.Rows) == 0 {
 		m.mode = normalMode // nothing left to show; DETAIL would render blank
 	}
