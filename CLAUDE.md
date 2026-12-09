@@ -6,30 +6,13 @@ This file provides guidance to AI assistants when working with code in this repo
 
 **asql = Data Observation CLI**
 asql は Go 製の軽量 TUI SQL クライアント。データを「速く・見やすく・並べて触れる」ことで違和感や仮説に気づくための「データ観察ツール（顕微鏡）」であり、巨大な分析基盤ではない。
-- **Module**: `github.com/kwrkb/asql`
-- **Framework**: Bubble Tea (Charmbracelet)
-- **Support**: SQLite, MySQL, PostgreSQL
 - **AI**: OpenAI 互換 API による Text-to-SQL 補助機能
 
 ## Commands
 
 ```bash
-# ビルド
-go build
-
-# 実行
-./asql <sqlite-file-path>
-./asql "mysql://user:pass@host:3306/dbname"
-./asql "postgres://user:pass@host:5432/dbname"
-
-# テスト
-go test ./...
-
 # E2E テスト（VHS）— 実行前に e2e/README.md を読む（前提ツール vhs/ttyd/ffmpeg と、tape 構文のハマりどころがまとまっている）
 bash e2e/run.sh
-
-# 静的解析
-go vet ./...
 
 # リリース（ローカル実行）
 # 1. PLAN.md / HISTORY.md を更新してコミット & push（タグはコミットを指すので必須）
@@ -45,17 +28,7 @@ GITHUB_TOKEN=$(gh auth token) goreleaser release --clean
 
 ファイル単位の詳しい索引（どのモードがどのファイルにあるか、主要関数の場所）は **`NOTES.md`** を参照。
 
-- **internal/db/** — データベース抽象層。
-  - `adapter.go` — `DBAdapter` インターフェース（`Type`, `Query`, `Tables`, `Columns`, `Schema`, `QuoteIdentifier`, `Close`）。
-  - `dbutil/` — 全アダプタ共通のユーティリティ（`returnsRows` 判定、値の文字列化など）。
-  - `opener/` — DSN から各アダプタを生成する接着剤パッケージ（循環依存回避）。
-  - `sqlite/`, `mysql/`, `postgres/` — 各 DB のアダプタ実装。
-- **internal/ui/** — TUI 層。`model.go` (Bubble Tea) を中心に責務別ファイル分割 (`normal.go`/`insert.go`/`sidebar.go`/`detail.go`/`compare.go`/`overlay.go`/`sanitize.go` 等)。モードは NORMAL/INSERT/SIDEBAR/AI/EXPORT/DETAIL/SNIPPET/SEARCH/PROFILE/STATS の 10 種。
-- **internal/export/** — CSV/JSON/Markdown フォーマット変換ロジック。
-- **internal/ai/** — LLM クライアント。スキーマ情報をプロンプトに注入。
-- **internal/config/** — `~/.config/asql/config.yaml` の管理。
-- **internal/profile/**, **internal/snippet/** — 接続プロファイルとクエリスニペットの永続化。
-- **internal/fsutil/** — `atomicWrite` 等のファイル操作共通ヘルパー。
+- `internal/db/opener/` — DSN から各アダプタを生成する接着剤パッケージ（循環依存回避）。
 - **internal/ui/table/** — `bubbles/table` v1.0.0 の vendor fork（ANSI 幅バグの 2 行パッチ）。上流 v1 に修正が来ないため恒久。
 
 ## Design Principles (from VISION.md)
