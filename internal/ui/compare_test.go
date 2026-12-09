@@ -501,6 +501,19 @@ func TestCompareDetail_FollowsTheFocusedPane(t *testing.T) {
 		}
 	})
 
+	t.Run("Enter goes by the focused pane's row count", func(t *testing.T) {
+		rm := setup(t)
+		rm.applyResult(db.QueryResult{Columns: []string{"right_col"}, Message: "0 row(s) returned"})
+		if got := press(rm, tea.KeyMsg{Type: tea.KeyEnter}); got.mode != normalMode {
+			t.Fatalf("Enter on an empty right pane: mode = %v, want normalMode", got.mode)
+		}
+		rm = press(rm, tea.KeyMsg{Type: tea.KeyTab})
+		got := press(rm, tea.KeyMsg{Type: tea.KeyEnter})
+		if row, _, _, ok := got.detailRow(); got.mode != detailMode || !ok || row[0] != "left-0" {
+			t.Fatalf("Enter on the left pane beside an empty right: mode %v, row %v", got.mode, row)
+		}
+	})
+
 	t.Run("a new active result leaves the pinned DETAIL open", func(t *testing.T) {
 		rm := setup(t)
 		rm = press(rm, tea.KeyMsg{Type: tea.KeyTab})
