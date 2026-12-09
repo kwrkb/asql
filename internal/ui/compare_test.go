@@ -432,3 +432,104 @@ func TestCompareDiffSeesKindsThroughASort(t *testing.T) {
 		t.Error("pinned re-sort dropped the kinds")
 	}
 }
+
+// Issue #124 item 14: DETAIL read the active result whatever pane had focus,
+// so Enter on the left pane opened the right pane's row. It now reads the
+// focused pane, and n/h move that pane's cursor.
+func TestCompareDetail_FollowsTheFocusedPane(t *testing.T) {
+	press := func(m model, msg tea.KeyMsg) model {
+		next, _ := m.Update(msg)
+		return next.(model)
+	}
+	setup := func(t *testing.T) model {
+		t.Helper()
+		m := newTestModel()
+		m.width, m.height = 120, 40
+		m.mode = normalMode
+		m.table.Focus()
+		m.applyResult(db.QueryResult{
+			Columns: []string{"left_col"},
+			Rows:    [][]string{{"left-0"}, {"left-1"}, {"left-2"}},
+			Message: "3 row(s) returned",
+		})
+		rm := press(*m, runeMsg("c"))
+		rm.applyResult(db.QueryResult{
+			Columns: []string{"right_col"},
+			Rows:    [][]string{{"right-0"}, {"right-1"}},
+			Message: "2 row(s) returned",
+		})
+		if rm.pinned == nil || rm.comparePane != 1 {
+			t.Fatalf("test premise broken: pinned=%v pane=%d", rm.pinned != nil, rm.comparePane)
+		}
+		return rm
+	}
+
+	t.Run("left pane shows and moves the pinned row", func(t *testing.T) {
+		rm := setup(t)
+		rm = press(rm, tea.KeyMsg{Type: tea.KeyTab})
+		rm = press(rm, runeMsg("j"))
+		rm = press(rm, tea.KeyMsg{Type: tea.KeyEnter})
+		if rm.mode != detailMode {
+			t.Fatalf("mode = %v, want detailMode", rm.mode)
+		}
+		row, idx, total, ok := rm.detailRow()
+		if !ok || row[0] != "left-1" || idx != 1 || total != 3 {
+			t.Fatalf("detailRow = %v, %d/%d, %v; want left-1 at 1/3", row, idx, total, ok)
+		}
+		view := rm.renderWithDetailOverlay("")
+		if !strings.Contains(view, "left_col") || !strings.Contains(view, "Row 2/3") {
+			t.Fatalf("DETAIL overlay does not show the pinned row:\n%s", view)
+		}
+
+		rm = press(rm, runeMsg("n"))
+		if rm.pinned.table.Cursor() != 2 || rm.table.Cursor() != 0 {
+			t.Fatalf("n on the left pane: pinned cursor %d, active cursor %d; want 2, 0",
+				rm.pinned.table.Cursor(), rm.table.Cursor())
+		}
+		rm = press(rm, runeMsg("N"))
+		if rm.pinned.table.Cursor() != 1 {
+			t.Fatalf("N on the left pane: pinned cursor %d, want 1", rm.pinned.table.Cursor())
+		}
+	})
+
+	t.Run("right pane still shows the active row", func(t *testing.T) {
+		rm := setup(t)
+		rm = press(rm, tea.KeyMsg{Type: tea.KeyEnter})
+		row, _, total, ok := rm.detailRow()
+		if rm.mode != detailMode || !ok || row[0] != "right-0" || total != 2 {
+			t.Fatalf("mode %v, detailRow = %v of %d, %v; want right-0 of 2", rm.mode, row, total, ok)
+		}
+	})
+
+	t.Run("a new active result leaves the pinned DETAIL open", func(t *testing.T) {
+		rm := setup(t)
+		rm = press(rm, tea.KeyMsg{Type: tea.KeyTab})
+		rm = press(rm, tea.KeyMsg{Type: tea.KeyEnter})
+		rm.detail.fieldCursor = 0
+		rm.querySeq = 1
+		next, _ := rm.Update(queryExecutedMsg{seq: 1, query: "SELECT 1 WHERE 0", result: db.QueryResult{
+			Columns: []string{"x"},
+		}})
+		got := next.(model)
+		if got.mode != detailMode {
+			t.Fatalf("mode = %v, want detailMode (the pinned row is still there)", got.mode)
+		}
+		if row, _, _, ok := got.detailRow(); !ok || row[0] != "left-0" {
+			t.Fatalf("detailRow = %v, %v; want left-0", row, ok)
+		}
+	})
+
+	t.Run("closing compare from the left pane leaves DETAIL", func(t *testing.T) {
+		rm := setup(t)
+		rm = press(rm, tea.KeyMsg{Type: tea.KeyTab})
+		rm = press(rm, tea.KeyMsg{Type: tea.KeyEnter})
+		next, _ := rm.Update(tea.WindowSizeMsg{Width: minWidthForCompare - 1, Height: 40})
+		got := next.(model)
+		if got.pinned != nil {
+			t.Fatal("test premise broken: compare stayed open below minWidthForCompare")
+		}
+		if got.mode != normalMode {
+			t.Fatalf("mode = %v, want normalMode", got.mode)
+		}
+	})
+}

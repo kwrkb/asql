@@ -159,7 +159,7 @@ func (m model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.setStatus("AI not configured", true)
 	case tea.KeyEnter:
-		if len(m.lastResult.Columns) > 0 && len(m.lastResult.Rows) > 0 {
+		if res, _, _ := m.detailSource(); len(res.Columns) > 0 && len(res.Rows) > 0 {
 			m.mode = detailMode
 			m.detail.fieldCursor = 0
 			m.detail.scroll = 0

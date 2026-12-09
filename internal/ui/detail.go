@@ -7,11 +7,31 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/kwrkb/asql/internal/db"
 	"github.com/kwrkb/asql/internal/db/dbutil"
+	"github.com/kwrkb/asql/internal/ui/table"
 )
 
+// detailOnPinned reports whether DETAIL reads the pinned pane: in compare,
+// the pane with focus is the one the overlay shows. comparePane cannot change
+// while DETAIL is open (Tab is a NORMAL key), so this holds for the whole
+// visit.
+func (m *model) detailOnPinned() bool {
+	return m.pinned != nil && m.comparePane == 0
+}
+
+// detailSource returns the result, the full-column rows in display order and
+// the table whose cursor picks the row, for the pane DETAIL reads.
+func (m *model) detailSource() (*db.QueryResult, []table.Row, *table.Model) {
+	if m.detailOnPinned() {
+		return &m.pinned.result, m.pinned.displayRows, &m.pinned.table
+	}
+	return &m.lastResult, m.displayRows, &m.table
+}
+
 func (m model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	numFields := len(m.lastResult.Columns)
+	res, _, tbl := m.detailSource()
+	numFields := len(res.Columns)
 
 	switch msg.Type {
 	case tea.KeyEsc, tea.KeyEnter:
@@ -34,11 +54,11 @@ func (m model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "k":
 			moveCursor(&m.detail.fieldCursor, numFields, -1)
 		case "n", "l":
-			m.table.MoveDown(1)
+			tbl.MoveDown(1)
 			m.detail.fieldCursor = 0
 			m.detail.scroll = 0
 		case "N", "h":
-			m.table.MoveUp(1)
+			tbl.MoveUp(1)
 			m.detail.fieldCursor = 0
 			m.detail.scroll = 0
 		}
@@ -70,13 +90,13 @@ func (m model) detailFieldsHeight() int {
 }
 
 // detailRow is the row the overlay shows, from displayRows (full columns, in
-// display order) rather than m.table.Rows() (windowed columns).
+// display order) rather than the table's Rows() (windowed columns).
 func (m model) detailRow() (row []string, idx, total int, ok bool) {
-	sourceRows := m.displayRows
+	_, sourceRows, tbl := m.detailSource()
 	if len(sourceRows) == 0 {
-		sourceRows = m.table.Rows()
+		sourceRows = tbl.Rows()
 	}
-	idx = m.table.Cursor()
+	idx = tbl.Cursor()
 	if idx < 0 || idx >= len(sourceRows) {
 		return nil, idx, len(sourceRows), false
 	}
@@ -144,11 +164,12 @@ func (m model) renderWithDetailOverlay(background string) string {
 	// that a resize left stale; updateDetail is what keeps it.
 	budget := m.detailFieldsHeight()
 	var lines []string
-	for i := m.detailScroll(); i < len(m.lastResult.Columns); i++ {
-		colName := sanitize(m.lastResult.Columns[i])
+	res, _, _ := m.detailSource()
+	for i := m.detailScroll(); i < len(res.Columns); i++ {
+		colName := sanitize(res.Columns[i])
 		colType := ""
-		if i < len(m.lastResult.ColumnTypes) && m.lastResult.ColumnTypes[i] != "" {
-			colType = " " + dbutil.ShortenTypeName(sanitize(m.lastResult.ColumnTypes[i]))
+		if i < len(res.ColumnTypes) && res.ColumnTypes[i] != "" {
+			colType = " " + dbutil.ShortenTypeName(sanitize(res.ColumnTypes[i]))
 		}
 		selected := i == m.detail.fieldCursor
 		label := labelStyle.Render(colName + colType)
